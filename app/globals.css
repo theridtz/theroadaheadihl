@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@theme { --font-sans: "DM Sans", system-ui, sans-serif; --font-head: Nunito, "DM Sans", sans-serif; --color-paper: #FBF6EE; --color-card: #FFFDF9; --color-ink: #2B2547; --color-mute: #625B7E; --color-line: #ECE4F2; --color-vio: #5A3FC0; --color-lav: #E3DAFB; --color-mint: #D2F2E1; --color-butter: #FFEDB8; --color-peach: #FFE0CF; --color-rose: #FFE0DE; }
+body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 900; }
+:focus-visible { outline: 3px solid var(--color-vio); outline-offset: 2px; }

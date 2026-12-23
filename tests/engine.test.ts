@@ -1,0 +1,10 @@
+import { expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+const ctx: any = { module: { exports: {} } }; vm.runInNewContext(["fixtures/catalogue.js", "public/engine.js"].map(f => readFileSync(f, "utf8")).join("\n") + ";this.X={CAMPUSES,OFFERINGS}", ctx);
+const E = ctx.module.exports, by = Object.fromEntries(ctx.X.OFFERINGS.map((o: any) => [o.id, o]));
+test("9, 10 and 8 average 9.0, and removing one hides the mean", () => { const o: any = { h: { 2024: [4, 9], 2025: [5, 10], 2026: [4, 8] } }; expect(E.averageCutoff(o).value).toBe(9); delete o.h[2025]; expect(E.averageCutoff(o).value).toBeNull(); });
+test("120 of 6,000 shows 2.0%, and a missing denominator shows unavailable", () => { expect(E.demandLabel({ numerator: 120, denominator: 6000 })).toBe("2.0%"); expect(E.demandLabel({ numerator: 120 })).toMatch(/unavailable/); expect(E.demandLabel({ numerator: 0, denominator: 6000 })).toBe("0.0%"); });
+test("a strong score with a missing subject stays unmet", () => { const p = { intake: 2027, route: "jae", subjDone: true, agg: { C: 5 }, subj: { en: 2, ma: 2, hum: 1 } }; expect(E.pastCheck(by.S98, p).status).toBe("stronger"); expect(E.entryCheck(by.S98, p).status).toBe("not"); });
+test("PFP students see the cluster result, never a JAE diploma score", () => { expect(E.pastCheck(by.S98, { intake: 2027, route: "na", agg: { C: 5 } }).status).toBe("none"); const r = E.pastCheck(by.S98, { intake: 2027, route: "na", agg: { E3n: 5 } }); expect([r.status, r.last, r.cluster.id]).toEqual(["equal", 5, "SP1"]); });
+test("2028 entry clears every old comparison", () => { for (const o of ctx.X.OFFERINGS) { const p = { intake: 2028, route: "jae", agg: { L1R5g: 5, L1R5n: 3, A: 3, B: 3, C: 3, D: 3 }, subj: { en: 1, ma: 1 } }; expect(E.pastCheck(o, p).status).toBe("none"); expect(E.entryCheck(o, p).status).toBe("check"); } });

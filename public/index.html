@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en-SG">
+<head>
+<meta charset="utf-8">
+<title>Next Stop SG</title>
+<meta name="claude:search" content="A post-secondary explorer for Singapore students. An illustrated map of junior colleges, polytechnics and ITE colleges opens onto campuses, courses, past cut-off scores, entry rules and summaries of student accounts from Reddit. Students take a three-question interest quiz, compare up to three options, build a shortlist and download a one-page plan. Soft pastel look with clay-style 3D illustrations. Also: JC, poly and ITE finder, ECG tool, course finder.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700;9..40,800&family=Nunito:wght@800;900&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="img/compass.webp">
+</head>
+<body>
+<a class="skip" href="#main" data-a="skip">Skip to content</a>
+<header class="top"><div class="bar">
+  <a class="logo" href="#map" aria-label="Next Stop SG, map"><img src="img/compass.webp" alt="" width="42" height="42"><span>Next Stop SG</span></a>
+  <nav class="dest" aria-label="Main" id="nav"></nav>
+  <button class="btn" id="meBtn" data-a="me"></button>
+</div></header>
+<main id="main">
+  <section class="mv" id="mv" aria-label="Map of Singapore campuses">
+    <div class="panel" id="panel" data-h="half"><button class="shd" data-a="sheet" id="shd">Show more</button><div class="scr" id="side"></div></div>
+    <div class="mapc" id="mapc"><div id="map"></div>
+      <div class="mt"><div class="tabs vt" role="group" aria-label="View"><button data-a="view" data-v="map" aria-pressed="true">Map</button><button data-a="view" data-v="list" aria-pressed="false">List</button></div>
+        <div class="row"><button class="btn" id="areaBtn" data-a="area" hidden></button><button class="btn" data-a="allsg" id="allBtn">Show all Singapore</button></div></div>
+      <div class="mz"><button class="btn ib" data-a="zin" aria-label="Zoom in" id="zin"></button><button class="btn ib" data-a="zout" aria-label="Zoom out" id="zout"></button></div>
+      <div class="leg" id="leg"></div></div>
+  </section>
+  <section id="page" hidden></section>
+</main>
+<footer class="foot np" id="foot" hidden></footer>
+<dialog id="dlg" aria-labelledby="dlgT"></dialog>
+<div id="live" class="sr" aria-live="polite"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="families.js"></script>
+<script src="catalogue.js"></script>
+<script src="accounts.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

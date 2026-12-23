@@ -1,0 +1,65 @@
+"use client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase, readAll } from "@/lib/supabase";
+import { KINDS, KIND_LABEL } from "@/lib/kinds";
+import { diff, parseCsv, template, validate, type Issue, type Row } from "@/lib/validate";
+type Imp = { id: string; kind: string; rows: Row[]; issues: Issue[]; note: string | null; status: string; created_by: string; created_at: string; reviewed_by: string | null; published_at: string | null; seq: number | null };
+const btn = "min-h-11 rounded-2xl px-4 font-bold shadow-sm ring-1 ring-line bg-white transition active:translate-y-0.5 disabled:opacity-50", pri = btn + " !bg-vio !text-white !ring-vio", card = "rounded-3xl bg-card p-5 shadow-[0_14px_34px_-16px_rgba(92,72,140,.35)]";
+const STATUS: Record<string, string> = { draft: "Draft", in_review: "Waiting for review", published: "Published", rejected: "Sent back", rolled_back: "Rolled back" };
+const show = (v: unknown) => v === null || v === undefined || v === "" ? "blank" : typeof v === "object" ? JSON.stringify(v) : String(v);
+
+export default function Editor() {
+  const db = supabase(), [me, setMe] = useState<{ id: string; role: string | null } | null>(null), [ready, setReady] = useState(!db), [tab, setTab] = useState("import"), [msg, setMsg] = useState(""), [mail, setMail] = useState(""), [pw, setPw] = useState("");
+  const load = useCallback(async () => { if (!db) return; const { data } = await db.auth.getUser(); if (!data.user) { setMe(null); setReady(true); return; } const { data: r } = await db.from("editors").select("role").eq("user_id", data.user.id).maybeSingle(); setMe({ id: data.user.id, role: r?.role ?? null }); setReady(true); }, [db]);
+  useEffect(() => { load(); }, [load]);
+  if (!ready) return <main className="p-8">Loading…</main>;
+  if (db && !me) return <main className="mx-auto mt-16 max-w-sm p-4"><form className={card + " grid gap-3"} onSubmit={async e => { e.preventDefault(); setMsg(""); const { error } = await db.auth.signInWithPassword({ email: mail, password: pw }); if (error) setMsg("That email and password didn't match."); else load(); }}><h1 className="text-3xl">Editor sign in</h1><label className="font-bold" htmlFor="em">Email</label><input id="em" type="email" autoComplete="username" required className="min-h-12 rounded-2xl px-3 ring-1 ring-line" value={mail} onChange={e => setMail(e.target.value)} /><label className="font-bold" htmlFor="pw">Password</label><input id="pw" type="password" autoComplete="current-password" required className="min-h-12 rounded-2xl px-3 ring-1 ring-line" value={pw} onChange={e => setPw(e.target.value)} /><button className={pri}>Sign in</button><p role="alert" className="text-red-800">{msg}</p></form></main>;
+  if (db && me && !me.role) return <main className="mx-auto mt-16 max-w-md p-4"><div className={card}><h1 className="text-2xl">You don&apos;t have editor access yet</h1><p className="mt-2">Ask an administrator to add you as an editor or reviewer.</p><button className={btn + " mt-4"} onClick={async () => { await db.auth.signOut(); load(); }}>Sign out</button></div></main>;
+  return <main className="mx-auto max-w-6xl p-4 pb-24"><header className="flex flex-wrap items-center justify-between gap-3 py-4"><div><h1 className="text-3xl">Content editor</h1><p className="text-mute">{db ? (me!.role === "reviewer" ? "You can review and publish other people's imports." : "You can prepare imports. A reviewer publishes them.") : "Preview mode. You can check a CSV here. Connect Supabase to save, review and publish."}</p></div><div className="flex gap-2"><a className={btn + " inline-flex items-center"} href="/">Open the app</a>{db && <button className={btn} onClick={async () => { await db.auth.signOut(); load(); }}>Sign out</button>}</div></header>
+    <div role="tablist" className="mb-5 flex flex-wrap gap-2">{[["import", "Import"], ["review", "Review and history"], ["coverage", "Coverage"]].map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} className={btn + (tab === k ? " !bg-lav !text-vio" : "")} onClick={() => setTab(k)}>{n}</button>)}</div>
+    {tab === "import" ? <Import done={() => setTab("review")} /> : !db ? <p className={card}>This needs a Supabase connection. The README has the steps.</p> : tab === "review" ? <Review me={me!} /> : <Coverage />}</main>;
+}
+
+function Issues({ list }: { list: Issue[] }) {
+  if (!list.length) return <p className="rounded-2xl bg-mint p-3 font-bold">No problems found</p>;
+  return <ul className="grid gap-2">{list.slice(0, 100).map((x, i) => <li key={i} className={"rounded-2xl p-3 " + (x.level === "error" ? "bg-rose" : "bg-butter")}><b>{x.level === "error" ? "Error" : "Check"}, row {x.row}{x.id ? ` (${x.id})` : ""}.</b> {x.text}</li>)}{list.length > 100 && <li>And {list.length - 100} more.</li>}</ul>;
+}
+function Changes({ rows, old }: { rows: Row[]; old: Row[] }) {
+  const d = useMemo(() => diff(rows, old), [rows, old]), n = (t: string) => d.filter(x => x.type === t).length;
+  return <div><p className="mb-2 font-bold">{n("new")} new, {n("changed")} changed, {n("same")} unchanged</p><div className="max-h-96 overflow-auto rounded-2xl ring-1 ring-line"><table className="w-full text-left text-sm"><thead className="sticky top-0 bg-lav"><tr><th className="p-2">Record</th><th className="p-2">Change</th></tr></thead><tbody>{d.filter(x => x.type !== "same").slice(0, 300).map((x, i) => <tr key={i} className="border-t border-line align-top"><td className="p-2 font-bold">{x.id}</td><td className="p-2">{x.type === "new" ? "New record" : x.fields.map(f => <div key={f.name}>{f.name}: <s>{show(f.from)}</s> to <b>{show(f.to)}</b></div>)}</td></tr>)}</tbody></table></div></div>;
+}
+function Import({ done }: { done: () => void }) {
+  const db = supabase(), [kind, setKind] = useState("posting_results"), [res, setRes] = useState<{ rows: Row[]; issues: Issue[]; old: Row[]; name: string } | null>(null), [note, setNote] = useState(""), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+  const errs = res?.issues.some(x => x.level === "error");
+  async function pick(f: File) {
+    setBusy(true); setMsg(""); try {
+      const p = parseCsv(kind, await f.text()), old = db ? await readAll(db, kind) : [], sources = db ? await readAll(db, "sources") : p.rows.map(r => ({ id: String(r.source_id), applicable_year: null, checked_date: new Date().toISOString().slice(0, 10) }));
+      setRes({ rows: p.rows, old, name: f.name, issues: [...p.issues, ...(p.issues.some(x => x.level === "error") ? [] : validate(kind, p.rows, { rows: old, sources: sources as never }))] });
+    } catch (e) { setMsg(e instanceof Error ? e.message : "The file couldn't be read."); } setBusy(false);
+  }
+  async function send() {
+    if (!db || !res) return; setBusy(true); const { data, error } = await db.from("imports").insert({ kind, rows: res.rows, issues: res.issues, note: note || res.name }).select("id").single(); const e2 = error ?? (await db.from("imports").update({ status: "in_review" }).eq("id", data!.id)).error; setBusy(false); if (e2) setMsg(e2.message); else done();
+  }
+  return <div className={card + " grid gap-4"}><div className="flex flex-wrap items-end gap-3"><label className="grid gap-1 font-bold">What are you importing?<select id="kind" className="min-h-12 rounded-2xl bg-white px-3 font-normal ring-1 ring-line" value={kind} onChange={e => { setKind(e.target.value); setRes(null); }}>{Object.keys(KINDS).map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></label><a className={btn + " inline-flex items-center"} download={`${kind}.csv`} href={"data:text/csv;charset=utf-8," + encodeURIComponent(template(kind))}>Get the CSV template</a></div>
+    <label className="grid gap-2 rounded-2xl bg-lav p-5 font-bold">Choose a CSV file<input type="file" id="file" accept=".csv,text/csv" className="font-normal" onChange={e => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ""; }} /></label>{busy && <p>Working…</p>}<p role="alert" className="text-red-800">{msg}</p>
+    {res && <><h2 className="text-xl">{res.name}: {res.rows.length} rows</h2><Issues list={res.issues} /><Changes rows={res.rows} old={res.old} />{db && <div className="grid gap-2"><label className="font-bold" htmlFor="note">Note for the reviewer</label><input id="note" className="min-h-12 rounded-2xl px-3 ring-1 ring-line" value={note} onChange={e => setNote(e.target.value)} /><button className={pri + " justify-self-start"} disabled={errs || busy} onClick={send}>{errs ? "Fix the errors to continue" : "Send for review"}</button></div>}</>}</div>;
+}
+function Review({ me }: { me: { id: string; role: string | null } }) {
+  const db = supabase()!, [list, setList] = useState<Imp[]>([]), [open, setOpen] = useState<{ i: Imp; old: Row[]; fresh: Issue[] } | null>(null), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+  const load = useCallback(async () => { const { data, error } = await db.from("imports").select("*").order("created_at", { ascending: false }).limit(50); if (error) setMsg(error.message); setList((data ?? []) as Imp[]); }, [db]);
+  useEffect(() => { load(); }, [load]);
+  async function look(i: Imp) { setMsg(""); try { const [old, sources] = await Promise.all([readAll(db, i.kind), readAll(db, "sources")]); setOpen({ i, old, fresh: validate(i.kind, i.rows, { rows: old, sources: sources as never }) }); } catch (e) { setMsg(e instanceof Error ? e.message : "Couldn't open that import."); } }
+  async function run(fn: string, args: Record<string, unknown>) { setBusy(true); const { error } = await db.rpc(fn, args); setBusy(false); setMsg(error ? error.message : "Done"); setOpen(null); load(); }
+  const rev = me.role === "reviewer";
+  return <div className="grid gap-4"><p role="status" className="font-bold">{msg}</p>{!list.length && <p className={card}>No imports yet.</p>}{list.map(i => <section key={i.id} className={card}><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg">{KIND_LABEL[i.kind] ?? i.kind}, {i.rows.length} rows</h2><p className="text-mute">{STATUS[i.status]}, {new Date(i.created_at).toLocaleString("en-SG")}{i.note ? `. ${i.note}` : ""}</p></div><div className="flex gap-2"><button className={btn} onClick={() => open?.i.id === i.id ? setOpen(null) : look(i)}>{open?.i.id === i.id ? "Close" : "Look"}</button>{rev && i.status === "published" && <button className={btn} disabled={busy} onClick={() => run("rollback_import", { import_id: i.id })}>Roll back</button>}</div></div>
+    {open?.i.id === i.id && <div className="mt-4 grid gap-4"><Issues list={i.status === "in_review" ? open.fresh : i.issues} /><Changes rows={i.rows} old={open.old} />{i.status === "in_review" && rev && (i.created_by === me.id ? <p className="rounded-2xl bg-butter p-3">You prepared this one, so another reviewer needs to publish it.</p> : <div className="flex gap-2"><button className={pri} disabled={busy || open.fresh.some(x => x.level === "error")} onClick={() => run("publish_import", { import_id: i.id })}>Publish</button><button className={btn} disabled={busy} onClick={() => run("reject_import", { import_id: i.id, reason: "Sent back by reviewer" })}>Send back</button></div>)}</div>}</section>)}</div>;
+}
+function Coverage() {
+  const db = supabase()!, [rows, setRows] = useState<{ name: string; n: number; rules: number; years: Record<number, number>; demand: number }[] | null>(null), [ys, setYs] = useState<number[]>([]), [msg, setMsg] = useState("");
+  useEffect(() => { (async () => { try {
+    const [c, o, l, a, p, d] = await Promise.all(["campuses", "offerings", "admission_option_offerings", "admission_options", "posting_results", "demand"].map(t => readAll(db, t))), opt = new Map(a.map(x => [x.id, x])), Y = [...new Set(p.map(x => Number(x.year)))].sort().reverse().slice(0, 5); setYs(Y);
+    setRows(c.map(k => { const mine = new Set(o.filter(x => x.campus_id === k.id).map(x => x.id)), ids = new Set(l.filter(x => mine.has(x.offering_id as string)).map(x => x.option_id)); return { name: String(k.short_name), n: ids.size, rules: [...ids].filter(i => opt.get(i as string)?.rule_id).length, years: Object.fromEntries(Y.map(y => [y, p.filter(x => x.year === y && ids.has(x.option_id)).length])), demand: new Set(d.filter(x => ids.has(x.option_id) && !x.suppressed).map(x => x.option_id)).size }; }));
+  } catch (e) { setMsg(e instanceof Error ? e.message : "Couldn't load coverage."); } })(); }, [db]);
+  if (msg) return <p role="alert">{msg}</p>; if (!rows) return <p>Counting…</p>;
+  return <div className={card + " overflow-x-auto"}><table className="w-full text-left"><thead><tr>{["Campus", "Options", "Entry rules", ...ys.map(y => `${y} scores`), "Demand"].map(h => <th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{rows.map(r => <tr key={r.name} className="border-t border-line"><th className="p-2">{r.name}</th><td className="p-2">{r.n}</td>{[r.rules, ...ys.map(y => r.years[y]), r.demand].map((v, i) => <td key={i} className={"p-2 " + (v < r.n ? "bg-butter" : "bg-mint")}>{v}</td>)}</tr>)}</tbody></table></div>;
+}

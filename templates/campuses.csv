@@ -1,0 +1,2 @@
+id,institution_id,name,short_name,address,lat,lng,nearest_station,station_codes,station_distance_m,region,website,tour_url,move_note,effective_from,effective_to,source_id
+asrjc,asrjc,Anderson Serangoon Junior College,ASRJC,"4500 Ang Mo Kio Avenue 6, Singapore 569843",1.3784,103.84589,Yio Chu Kang,NS15,400,North-East,https://asrjc.moe.edu.sg,,,2027-12-01,,
