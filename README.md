@@ -42,7 +42,7 @@ The site asks search engines not to list it, through the `X-Robots-Tag` header i
 
 Import a CSV, fix any errors, send it for review, and a second person publishes. Published imports can be rolled back, newest first. Import the source record before the rows that cite it. Each import covers one table, so a new course takes four: programmes, offerings, admission options, then the links between them.
 
-Before each exercise, recheck MOE's course table, entry rules, open house dates and moved campuses. When 2028 rules are published, add them as new rows with `intake` 2028. Then update the rule sets and the 2028 checks in `engine.js`, and the default intake in `lib/live.ts`. Until that is done, 2028 students always see "Needs checking".
+Before each exercise, recheck MOE's course table, entry rules, open house dates and moved campuses. Students starting in 2028 or later see **estimates**, made by `estimate28` in `engine.js`. Past scores are converted in a straight line between a perfect score and MOE's old and new limits (JC 20 to 16, polytechnic 26 to 22, Nursing 28 to 24). ITE 2-year scores use MOE's G3 to G2 table. When real 2028 scores and course rules come out, add them as new rows with `intake` 2028 and replace the estimates.
 
 ## Student accounts from Reddit
 

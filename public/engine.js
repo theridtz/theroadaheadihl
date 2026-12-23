@@ -1,7 +1,7 @@
 /* Admissions, history, matching and demand logic. No DOM in this file, so it can be tested in Node. */
 const RULE_SETS = {
   2027: { intake: 2027, status: "loaded", exercise: "2027 JAE (O-Level)", history: "2026 JAE and earlier" },
-  2028: { intake: 2028, status: "partial", exercise: "2028 PSE (SEC)", history: null }
+  2028: { intake: 2028, status: "estimate", exercise: "2028 PSE (SEC)", history: "Converted from past JAE scores, see estimate28" }
 };
 const SUBJECTS = [
   ["en","English Language"],["ma","Mathematics (best of E or A Maths)"],["mt","Mother Tongue"],["poa","Principles of Accounts"],
@@ -32,7 +32,7 @@ const RULES = {
   I3:{en:8,ma:7,one:[TECH,8]},I4:{en:8,ma:7,one:[ITE_LIFE,8]}
 };
 const AGG_KEYS = {"L1R5":"L1R5n","L1R4":"L1R4n","ELR2B2-A":"A","ELR2B2-B":"B","ELR2B2-C":"C","ELR2B2-D":"D","ELR1B3":"B3","ELB4":"B4","ELR2B2 (ITE)":"CI","ITE points":"IT"};
-const AGG_LABEL = {L1R5g:"L1R5 gross",L1R5n:"L1R5 net",L1R4g:"L1R4 gross",L1R4n:"L1R4 net",A:"ELR2B2-A net",B:"ELR2B2-B net",C:"ELR2B2-C net",D:"ELR2B2-D net",B3:"ITE ELR1B3 net",B4:"ITE ELB4 net",CI:"ITE ELR2B2-C net",E3g:"ELMAB3 raw",E3n:"ELMAB3 net"};
+const AGG_LABEL = {L1R5g:"L1R5 gross",L1R5n:"L1R5 net",L1R4g:"L1R4 gross",L1R4n:"L1R4 net",A:"ELR2B2-A net",B:"ELR2B2-B net",C:"ELR2B2-C net",D:"ELR2B2-D net",B3:"ITE ELR1B3 net",B4:"ITE ELB4 net",CI:"ITE ELR2B2-C net",E3g:"ELMAB3 raw",E3n:"ELMAB3 net",IT:"ITE points net"};
 const isNursingDip = o => o.id === "C97" || o.id === "N69";
 const num = v => v === "" || v === null || v === undefined || !isFinite(+v) ? null : +v;
 
@@ -76,17 +76,13 @@ function entryCheck(o, p) {
   const out = []; const add = (s, t) => out.push({ s, t }); const g = p.subj || {}, a = p.agg || {};
   const done = () => ({ status: out.some(x => x.s === "not") ? "not" : out.every(x => x.s === "meet") && out.length ? "meet" : "check", items: out });
   if (!p.intake) { add("check", "Choose your year of entry first"); return done(); }
-  if (p.intake >= 2028) {
-    add("check", o.t === "JC" ? (o.r === "MI" ? "From 2028, MI uses L1R4 of 20 or better (gross)" : "From 2028, JC uses L1R4 of 16 or better (gross), not L1R5") :
-      o.t === "Poly" ? (isNursingDip(o) ? "From 2028, Nursing uses a net ELR2B2 of 24 or better" : "From 2028, diplomas use a net ELR2B2 of 22 or better, with one best subject counted at G2") : "From 2028, ITE scores use G2-equivalent grades");
-    add("check", "Subject requirements for " + p.intake + " are not loaded. MOE says to look again in mid-2027"); return done();
-  }
+  if (p.intake >= 2028) return entry28(o, p);
   const rn = routeNote(o, p); if (rn) { add("check", rn); return done(); }
   if (o.x) { nCheck(o, p, add); return done(); }
   if (p.route === "na" && o.t === "Poly") { pfpCheck(o, p, add); return done(); }
-  const r = RULES[o.r];
+  const r = p.rule || RULES[o.r];
   if (o.t === "Poly") {
-    const lim = isNursingDip(o) ? 28 : 26, k = AGG_KEYS[o.agg], v = num(a[k]);
+    const lim = p.lim || (isNursingDip(o) ? 28 : 26), k = AGG_KEYS[o.agg], v = num(a[k]);
     add(v === null ? "check" : v <= lim ? "meet" : "not", `${o.agg} net score of ${lim} or better${v === null ? " (yours is missing)" : ` (yours is ${v})`}`);
   }
   if (!r) { add("check", "The subject requirements for this course are not loaded here. Check the MOE course table"); return done(); }
@@ -130,7 +126,7 @@ function averageCutoff(o) {
 function pastCheck(o, p) {
   const none = why => ({ status: "none", why });
   if (!p.intake) return none("Add your year of entry to compare.");
-  if (p.intake >= 2028) return none(o.t === "JC" ? "Past scores used the old scoring rules, so they can't be compared with your 2028 score." : "Scoring changes in 2028, so past scores can't be compared.");
+  if (p.intake >= 2028) return past28(o, p);
   if (o.x) return none(o.h[2026] ? `ITE lists ${o.h[2026][1]} points for 2026 as a reference. It doesn't say this was the last student posted, so we don't compare it.` : "No points are published.");
   if (p.route === "na" && o.t === "Poly") {
     const c = mainCluster(o), y = c && Object.keys(c.h).map(Number).sort().pop(); if (!c) return none("This diploma isn't in a published PFP cluster."); if (!y) return none(`No ELMAB3 range is loaded for the ${c.n} cluster.`);
@@ -143,6 +139,69 @@ function pastCheck(o, p) {
   if (l === null) return none(`There were empty places in ${y}, so there is no true last posted score.`);
   const k = AGG_KEYS[o.agg], v = num((p.agg || {})[k]); if (v === null) return none(`Add your ${AGG_LABEL[k]} score to compare.`);
   return { status: v < l ? "stronger" : v === l ? "equal" : "weaker", year: y, last: l, mine: v, diff: Math.abs(v - l) };
+}
+/* ---------- 2028 onwards: estimates ----------
+   MOE has published the 2028 limits and grade mapping, but no 2028 cut-offs exist yet. Past cut-offs are converted along a straight line
+   between two fixed points: a perfect score, and the old and new official limits.
+   JC    L1R5 6 to 20 becomes L1R4 5 to 16.   Poly  ELR2B2 5 to 26 becomes 5 to 22 (Nursing 28 to 24), as the second best subject counts at G2.
+   MI    L1R4 stays.   ITE 2-year: average O-Level grade mapped to G2, times five (ELMAB3).   ITE 3-year: same four-subject points. */
+const G3_TO_G2 = [null, 1, 1, 1, 2, 2, 2, 3, 4, 5], toG2 = g => G3_TO_G2[g] || null;
+/* Grades are stored as "3" for G3 grade 3, "2-3" for G2 grade 3 and "1-3" for the third G1 grade (C). */
+const level = v => { const m = /^([12])-(\d)$/.exec(v ?? ""); return m ? { l: +m[1], g: +m[2] } : num(v) === null ? null : { l: 3, g: num(v) }; };
+const AGG28 = o => o.x ? "IT" : o.t === "JC" ? "L1R4n" : o.t === "Poly" ? AGG_KEYS[o.agg] : "E3n";
+const LIM28 = o => o.x ? null : o.t === "JC" ? (o.r === "MI" ? 20 : 16) : o.t === "Poly" ? (isNursingDip(o) ? 24 : 22) : 19;
+const line = (v, a, b, c, d) => c + (v - a) * (d - c) / (b - a);
+const mapAvg = a => { const k = [[1, 1], [2, 1], [5, 2], [7, 3], [8, 4], [9, 5]]; for (let i = 1; i < k.length; i++) if (a <= k[i][0]) return line(a, k[i - 1][0], k[i][0], k[i - 1][1], k[i][1]); return 5; };
+function convert28(o, v) {
+  if (o.x || o.agg === "L1R4") return v;
+  if (o.t === "JC") return line(v, 6, 20, 5, 16);
+  if (o.t === "Poly") return isNursingDip(o) ? line(v, 5, 28, 5, 24) : line(v, 5, 26, 5, 22);
+  return 5 * mapAvg(v / 5);
+}
+function estimate28(o) {
+  const lim = LIM28(o), key = AGG28(o), wrap = (v, m, more) => { const c = x => Math.max(o.x ? 0 : 2, lim ? Math.min(lim, x) : x), value = c(Math.round(v)); return { value, lo: c(value - m), hi: c(value + m), lim, key, label: AGG_LABEL[key], ...more }; };
+  const y = years(o).pop(); if (y) return wrap(convert28(o, o.h[y][1]), o.t === "ITE" && !o.x ? 2 : 1, { year: y, from: o.h[y][1], open: o.vac === y });
+  /* Nothing published for this course: use the middle of similar ones, with a wider range. */
+  const all = typeof OFFERINGS === "undefined" ? [] : OFFERINGS.filter(q => q.t === o.t && !q.x === !o.x && years(q).length), near = all.filter(q => q.f[0] === o.f[0]), L = (near.length >= 3 ? near : all).map(q => convert28(q, q.h[years(q).pop()][1])).sort((a, b) => a - b);
+  return L.length ? wrap(L[Math.floor(L.length / 2)], 3, { similar: L.length }) : null;
+}
+/* PFP is the likely route when a student gives ELMAB3 but no ELR2B2. */
+const viaPfp28 = (o, p) => o.t === "Poly" && num((p.agg || {})[AGG_KEYS[o.agg]]) === null && ["E3g", "E3n"].some(k => num((p.agg || {})[k]) !== null) && !!mainCluster(o);
+function entry28(o, p) {
+  const out = [], add = (s, t) => out.push({ s, t }), a = p.agg || {}, raw = p.subj || {}, L = Object.entries(raw).map(([k, v]) => [k, level(v)]).filter(x => x[1]);
+  const g3 = Object.fromEntries(L.filter(([, v]) => v.l === 3).map(([k, v]) => [k, v.g])), g2 = Object.fromEntries(L.filter(([, v]) => v.l > 1).map(([k, v]) => [k, v.l === 3 ? toG2(v.g) : v.g]));
+  const done = pfp => ({ est: true, pfp, status: out.some(x => x.s === "not") ? "not" : out.every(x => x.s === "meet") ? "meet" : "check", items: out });
+  const base = { intake: 2027, route: "jae", agg: a, subjDone: p.subjDone }, low = k => { const v = level(raw[k]); return v && v.l < 3 ? v : null; };
+  if (o.x) {
+    const n = RULES[o.r].n, pass = L.filter(([, v]) => v.g <= [0, 4, 5, 8][v.l]).map(x => x[0]), has = k => L.some(x => x[0] === k), need = (ks, t) => add(ks.some(k => pass.includes(k)) ? "meet" : ks.length === 1 && has(ks[0]) || p.subjDone ? "not" : "check", t);
+    if (n === "done") add("meet", "Completed your secondary exams");
+    else { if (n === "en" || n === "em") need(["en"], "A pass in English Language"); if (n === "ma" || n === "em") need(["ma"], "A pass in Mathematics"); if (n === "ms") need(["ma", "sci", "spc", "spb", "scb", "bio", "che", "phy"], "A pass in Mathematics or Science"); add(pass.length >= 3 ? "meet" : p.subjDone ? "not" : "check", "Three passes in total, at any level (G1, G2 or G3)"); }
+    if (RULES[o.r].more) add("check", RULES[o.r].more); return done();
+  }
+  if (viaPfp28(o, p)) { pfpCheck(o, { agg: a, subj: g2, subjDone: p.subjDone }, (s, t) => add(s, (t.includes("N(A) grade") ? t.replace("(yours is ", "(yours counts as ") : t).replace("N(A) grade", "G2 grade").replace("Raw ELMAB3", "Gross ELMAB3"))); return done(true); }
+  if (o.t === "ITE") {
+    const v = num(a.E3g), m = x => x && toG2(x), r = RULES[o.r] || {}; add(v === null ? "check" : v <= 19 ? "meet" : "not", `Gross ELMAB3 of 19 or better${v === null ? " (yours is missing)" : ` (yours is ${v})`}`);
+    const rule = { ...r, en: m(r.en), ma: m(r.ma), mp: m(r.mp), one: r.one && [r.one[0], m(r.one[1])], any: r.any && [r.any[0], m(r.any[1])] };
+    entryCheck(o, { ...base, subj: g2, rule }).items.forEach(x => add(x.s, x.t.replace(/grade (\d) or better/, "G2 grade $1 or better").replace("(yours is ", "(yours counts as "))); return done();
+  }
+  const rule = o.t === "JC" ? { ...RULES[o.r], agg: ["L1R4g", LIM28(o)] } : RULES[o.r], mt = low("mt");
+  entryCheck(o, { ...base, subj: g3, rule, lim: LIM28(o) }).items.forEach(x => {
+    if (low("en") && x.t.startsWith("English Language")) return add("not", "English Language needs to be at G3");
+    if (low("ma") && x.t.startsWith("Mathematics (E or A Maths)")) return add("not", "Mathematics needs to be at G3");
+    if (mt && x.t.startsWith("Mother Tongue")) { const ok = mt.g <= (mt.l === 2 ? 5 : 4); return add(ok ? "meet" : "check", `Mother Tongue: ${mt.l === 2 ? "G2 grade 5" : "G1 grade D"} or better${ok ? "" : ". There are other ways to meet this, so ask the school"}`); }
+    if (o.t === "JC" && x.s === "not" && /^(English|Mathematics)/.test(x.t)) return add("check", x.t + ". Ask the school about conditional admission");
+    add(x.s, x.t);
+  });
+  return done();
+}
+function past28(o, p) {
+  const a = p.agg || {}, near = (v, e, more) => ({ est: true, status: v < e.lo ? "stronger" : v > e.hi ? "weaker" : "equal", mine: v, last: e.value, lo: e.lo, hi: e.hi, ...more });
+  if (viaPfp28(o, p)) {
+    const c = mainCluster(o), y = Object.keys(c.h).map(Number).sort().pop(), l = y ? c.h[y][1] : 11, e = { value: l, lo: l - 1, hi: Math.min(12, l + 1) }, v = num(a.E3n);
+    return v === null ? { est: true, status: "none", e: { ...e, label: "ELMAB3 net" }, cluster: c, why: "Add your ELMAB3 net score to compare." } : near(v, e, { cluster: c });
+  }
+  const e = estimate28(o); if (!e) return { status: "none", why: "No past score to estimate from." };
+  const v = num(a[e.key]); return v === null ? { est: true, status: "none", e, why: `Add your ${e.label} score to compare.` } : near(v, e, { e });
 }
 /* Interest match: interests 50, activities 30, goals 20. Skipped answers hand their weight to the others. */
 function matchScore(tags, ans) {
@@ -161,4 +220,4 @@ function demandLabel(d) {
   if (Number.isFinite(d.official)) return d.official.toFixed(1) + "%";
   const s = share(d.numerator, d.denominator); return s === null ? "Data unavailable for this year" : s.toFixed(1) + "%";
 }
-if (typeof module !== "undefined") module.exports = { entryCheck, pastCheck, averageCutoff, matchScore, share, growth, demandLabel, routeNote, RULES, lastPosted, clustersOf, mainCluster };
+if (typeof module !== "undefined") module.exports = { estimate28, convert28, entryCheck, pastCheck, averageCutoff, matchScore, share, growth, demandLabel, routeNote, RULES, lastPosted, clustersOf, mainCluster };

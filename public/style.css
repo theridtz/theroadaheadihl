@@ -100,3 +100,6 @@ nav.dest{position:fixed;left:0;right:0;bottom:0;z-index:1300;margin:0;background
 .ch{grid-template-columns:44px minmax(0,1fr) auto;padding:16px 14px}.ch>img{display:none}.a4 dl{grid-template-columns:1fr;gap:2px}.a4 dd{margin-bottom:8px}.fgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fc img{width:96px}.cmp{min-width:calc(104px + var(--n)*212px)}.cmp tbody th,.cmp thead th:first-child{width:104px;font-size:14px;padding:10px 6px}.sj{grid-template-columns:minmax(0,1fr) 84px 44px}.clock{font-size:52px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{.top,.np,#toast,nav{display:none!important}body{background:#fff}.a4{box-shadow:none;padding:0;max-width:none}.a4 .c{break-inside:avoid}.pg{padding:0}@page{size:A4;margin:16mm}}
+
+.est .big{font-family:Nunito,sans-serif;font-weight:900;font-size:34px;line-height:1.15;margin:6px 0}.est .big span{font-size:17px;font-weight:800}
+.scroll{position:relative}
