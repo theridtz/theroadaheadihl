@@ -103,3 +103,4 @@ nav.dest{position:fixed;left:0;right:0;bottom:0;z-index:1300;margin:0;background
 
 .est .big{font-family:Nunito,sans-serif;font-weight:900;font-size:34px;line-height:1.15;margin:6px 0}.est .big span{font-size:17px;font-weight:800}
 .scroll{position:relative}
+@media(max-width:640px){.quiz .chip{padding:6px 11px;font-size:14px}.quiz .row{gap:8px}}
